@@ -85,9 +85,9 @@ At the moment, logs are stored on server. Eventually, they may be exported to Lo
 
 ### Metrics
 
-Metrics are stored in [Prometheus](https://prometheus.io/) and visualized in a [cloud instance](https://jrv.grafana.net/) of [Grafana](https://grafana.com/).
+Metrics are stored in Grafana Cloud's Prometheus-compatible backend and visualized in a [cloud instance](https://jrv.grafana.net/) of [Grafana](https://grafana.com/).
 
-The backend is instrumented with the [Prometheus Python client](https://github.com/prometheus/client_python?tab=readme-ov-file). System metrics are captured via the [Prometheus Node Exporter](https://prometheus.io/docs/guides/node-exporter/).
+The backend is instrumented with the [OpenTelemetry Python SDK](https://opentelemetry.io/docs/languages/python/) (FastAPI instrumentation), which exports over OTLP to a collector. System metrics come from the collector's `hostmetrics` receiver. See [vps-config](https://github.com/jordan-vastag/vps-config).
 
 Dashboards are visible (to authorized users) on the Grafana instance [here](https://jrv.grafana.net/dashboards/f/bf444s335tkw0d/?orgId=1)
 
