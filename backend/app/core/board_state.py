@@ -110,7 +110,7 @@ def _optimize_solution(solution: list[tuple[int, int]]) -> list[tuple[int, int]]
 
 def do_move(board: list[list[str]], move: tuple[int, int]) -> list[list[str]]:
     move_x, move_y = move
-    new_board = board.copy()
+    new_board = [row.copy() for row in board]
 
     # Flip the selected cell
     complement = _get_complement(board[move_x][move_y])

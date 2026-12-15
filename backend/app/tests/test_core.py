@@ -31,13 +31,16 @@ def test_do_move():
     move = (1, 1)
     current_board = [
         ["#000000", "#000000", "#000000"],
-        ["#000000", "#f6f6f6", "#000000"],
+        ["#000000", "#bbbbbb", "#000000"],
         ["#000000", "#000000", "#000000"]
     ]
     expected_board = [
-        ["#000000", "#f6f6f6", "#000000"],
-        ["#f6f6f6", "#000000", "#f6f6f6"],
-        ["#000000", "#f6f6f6", "#000000"]
+        ["#000000", "#bbbbbb", "#000000"],
+        ["#bbbbbb", "#000000", "#bbbbbb"],
+        ["#000000", "#bbbbbb", "#000000"]
     ]
     next_board = do_move(current_board, move)
     assert next_board == expected_board
+    # do_move must not mutate its input
+    assert current_board[1][1] == "#bbbbbb"
+    assert current_board[0][1] == "#000000"
