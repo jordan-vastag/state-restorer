@@ -23,9 +23,10 @@ def setup_telemetry(app: FastAPI) -> None:
         logger.info("OTEL_EXPORTER_OTLP_ENDPOINT not set; telemetry disabled")
         return
 
-    # Resource.create() reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES;
-    # SERVICE_NAME is only the fallback.
-    resource = Resource.create({"service.name": SERVICE_NAME})
+    # An explicit attribute passed to Resource.create() overrides OTEL_SERVICE_NAME,
+    # so only pass SERVICE_NAME as a fallback when the env var is not set.
+    attributes = {} if os.getenv("OTEL_SERVICE_NAME") else {"service.name": SERVICE_NAME}
+    resource = Resource.create(attributes)
     reader = PeriodicExportingMetricReader(OTLPMetricExporter())
     provider = MeterProvider(resource=resource, metric_readers=[reader])
     metrics.set_meter_provider(provider)
