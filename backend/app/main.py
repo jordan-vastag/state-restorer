@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Response, status, Request
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import re
@@ -10,7 +10,7 @@ from app.core import config
 from app.core.board_state import *
 from app.core.request_schemas import Theme, AppState, Board, UserMessage
 from app.core.context import current_cell_color_theme
-from app.middleware.metrics import metrics_app, increment_http_requests_total, increment_server_exceptions_total
+from app.core.telemetry import setup_telemetry
 
 logger.remove()
 logger.add("log", rotation="1 day", retention="1 day",
@@ -32,16 +32,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/metrics", metrics_app)
+setup_telemetry(app)
 
 @app.get("/api/board/new")
-async def new_board(size: int, response: Response, request: Request):
+async def new_board(size: int, response: Response):
     logger.info(f"Generating new board with size: {size}")
-    increment_http_requests_total(request)
     try:
         return {"board": generate_random_board(size)}
     except Exception as e:
-        increment_server_exceptions_total(request)
         msg = f"Failed to generate board: {e}"
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         logger.error(msg)
@@ -49,9 +47,8 @@ async def new_board(size: int, response: Response, request: Request):
 
 
 @app.post("/api/board/move")
-async def make_move(state: AppState, response: Response, request: Request):
+async def make_move(state: AppState, response: Response):
     logger.info(f"Processing move: {state.move} for board size: {len(state.board)}")
-    increment_http_requests_total(request)
     try:
         validate_move(state.move, len(state.board))
     except Exception as e:
@@ -65,7 +62,6 @@ async def make_move(state: AppState, response: Response, request: Request):
             "move_history": state.move_history.append(state.move),
         }
     except Exception as e:
-        increment_server_exceptions_total(request)
         msg = f"Failed to do move: {e}"
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         logger.error(msg)
@@ -73,9 +69,8 @@ async def make_move(state: AppState, response: Response, request: Request):
 
 
 @app.post("/api/board/previous")
-async def previous_state(state: AppState, response: Response, request: Request):
+async def previous_state(state: AppState, response: Response):
     logger.info(f"Requesting previous state, move history length: {len(state.move_history) if state.move_history else 0}")
-    increment_http_requests_total(request)
     if state.move_history:
         last_move = state.move_history.pop()
         logger.info(f"Undoing last move: {last_move}")
@@ -85,7 +80,6 @@ async def previous_state(state: AppState, response: Response, request: Request):
                 "move_history": state.move_history,
             }
         except Exception as e:
-            increment_server_exceptions_total(request)
             msg = f"Failed to move to previous board state: {e}"
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
             logger.error(msg)
@@ -98,9 +92,8 @@ async def previous_state(state: AppState, response: Response, request: Request):
 
 
 @app.post("/api/board/initial")
-async def initial_state(state: AppState, response: Response, request: Request):
+async def initial_state(state: AppState, response: Response):
     logger.info(f"Resetting to initial state, move history length: {len(state.move_history) if state.move_history else 0}")
-    increment_http_requests_total(request)
     if state.move_history:
         try:
             board = []
@@ -110,7 +103,6 @@ async def initial_state(state: AppState, response: Response, request: Request):
             logger.info("Successfully reset board to initial state")
             return {"board": board}  # note: move_history is not saved
         except Exception as e:
-            increment_server_exceptions_total(request)
             msg = f"Failed to reset board: {e}"
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
             logger.error(msg)
@@ -123,9 +115,8 @@ async def initial_state(state: AppState, response: Response, request: Request):
 
 
 @app.post("/api/board/target")
-async def target_state(initial_board: Board, response: Response, request: Request, strategy: str = "random"):
+async def target_state(initial_board: Board, response: Response, strategy: str = "random"):
     logger.info(f"Generating target state with strategy: {strategy}, board size: {len(initial_board.board)}")
-    increment_http_requests_total(request)
     try:
         validate_target_state_generation_strategy(strategy)
         try:
@@ -134,7 +125,6 @@ async def target_state(initial_board: Board, response: Response, request: Reques
             logger.info(f"Target state generated successfully with {len(solution)} solution steps")
             return {"board": target_board, "solution": solution}
         except Exception as e:
-            increment_server_exceptions_total(request)
             msg = f"Failed to generate target board state: {e}"
             response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
             logger.error(msg)
@@ -147,9 +137,8 @@ async def target_state(initial_board: Board, response: Response, request: Reques
 
 
 @app.post("/api/board/theme")
-async def set_theme(theme: Theme, response: Response, request: Request):
+async def set_theme(theme: Theme, response: Response):
     logger.info(f"Setting theme to: {theme.name}")
-    increment_http_requests_total(request)
     try:
         validate_theme(theme)
         current_cell_color_theme = theme
@@ -161,26 +150,23 @@ async def set_theme(theme: Theme, response: Response, request: Request):
 
 
 @app.get("/api/board/theme")
-async def get_theme(request: Request):
+async def get_theme():
     logger.info(f"Retrieved current theme: {current_cell_color_theme}")
-    increment_http_requests_total(request)
     return {"name": current_cell_color_theme}
 
 
 @app.get("/api/board/themes")
-async def get_themes(request: Request):
+async def get_themes():
     logger.info(f"Retrieved available themes: {list(config.CELL_COLOR_THEMES.keys())}")
-    increment_http_requests_total(request)
     return {"themes": config.CELL_COLOR_THEMES.keys()}
 
 
 @app.post("/api/user-message")
 async def send_user_message(
-    user_message: UserMessage, response: Response, request: Request
+    user_message: UserMessage, response: Response
 ):
     # TODO: write tests for this endpoint
     logger.info(f"Received user message from: {user_message.email} ({user_message.name})")
-    increment_http_requests_total(request)
     if not user_message.message or not user_message.name or not user_message.email:
         logger.info("User message rejected: required argument is empty")
         response.status_code = status.HTTP_400_BAD_REQUEST
@@ -219,7 +205,6 @@ async def send_user_message(
         logger.info(
             f"Email sent successfully - {user_message.email} ({user_message.name})")
     except Exception as e:
-        increment_server_exceptions_total(request)
         msg = f"Failed to send email: {e}"
         response.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         logger.error(msg)
@@ -230,9 +215,8 @@ async def send_user_message(
 
 
 @app.get("/api/health")
-async def health(request: Request):
+async def health():
     logger.info("Health check requested")
-    increment_http_requests_total(request)
     return {"status": "healthy"}
 
 

@@ -5,7 +5,7 @@
 # Check the result locally with `docker compose config`.
 #
 # Telemetry goes to the OpenTelemetry Collector from vps-config/otel-collector:
-#   - backend: /metrics/ is scraped by the collector (the `observability` network)
+#   - backend: metrics over OTLP (the `observability` network)
 #   - backend, frontend: stdout/stderr via Docker's fluentd log driver
 x-fluentd-logging: &fluentd-logging
   driver: fluentd
@@ -25,6 +25,12 @@ services:
     env_file: .env
     environment:
       PYTHONPATH: .
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: state-restorer-backend
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=production
+      # Stable HTTP semantic conventions: http.server.request.duration (seconds)
+      # instead of the legacy http.server.duration (milliseconds).
+      OTEL_SEMCONV_STABILITY_OPT_IN: http
     ports:
       - 127.0.0.1:8000:8000
     networks:
