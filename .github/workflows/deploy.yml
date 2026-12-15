@@ -246,6 +246,9 @@ jobs:
                   PYTHONPATH: .
                 ports:
                   - 127.0.0.1:8000:8000
+                networks:
+                  - default
+                  - observability
 
               frontend:
                 image: ${{ env.FRONTEND_IMAGE }}:latest
@@ -254,7 +257,16 @@ jobs:
                 stdin_open: true
                 ports:
                   - 127.0.0.1:5173:5173
+
+            networks:
+              observability:
+                name: observability
+                external: true
             COMPOSE
+
+            # The OTel collector scrapes the backend over this network. Create it
+            # here so the deploy works whichever side starts first.
+            docker network inspect observability >/dev/null 2>&1 || docker network create observability >/dev/null
 
             log "Writing .env file from secrets..."
             cat > .env << 'EOF'

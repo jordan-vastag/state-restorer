@@ -9,6 +9,9 @@ services:
       PYTHONPATH: .
     ports:
       - 127.0.0.1:8000:8000
+    networks:
+      - default
+      - observability
 
   frontend:
     image: ghcr.io/jordan-vastag/state-restorer-frontend:latest
@@ -17,3 +20,9 @@ services:
     stdin_open: true
     ports:
       - 127.0.0.1:5173:5173
+
+networks:
+  # Created by vps-config/setup.sh; lets the OTel collector scrape /metrics/.
+  observability:
+    name: observability
+    external: true
