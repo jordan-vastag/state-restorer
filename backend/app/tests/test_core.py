@@ -41,3 +41,6 @@ def test_do_move():
     ]
     next_board = do_move(current_board, move)
     assert next_board == expected_board
+    # do_move must not mutate its input
+    assert current_board[1][1] == "#bbbbbb"
+    assert current_board[0][1] == "#000000"
