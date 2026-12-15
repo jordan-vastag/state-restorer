@@ -244,6 +244,20 @@ jobs:
               docker images --format "{{.Repository}}:{{.Tag}}" | grep -F "${frontend_image}" | grep -v ":latest$" | sort -r | tail -n +4 | xargs -r docker rmi 2>/dev/null || true
             }
 
+            # Rollback only ever needs the previous release, so keep that and the current one.
+            cleanup_old_releases() {
+              log "Cleaning up old releases..."
+              local keep_previous=""
+              [ -f "${previous_sha_file}" ] && keep_previous=$(cat "${previous_sha_file}")
+              for dir in releases/*/; do
+                [ -d "${dir}" ] || continue
+                sha=$(basename "${dir}")
+                if [ "${sha}" != "${current_sha}" ] && [ "${sha}" != "${keep_previous}" ]; then
+                  rm -rf "${dir}"
+                fi
+              done
+            }
+
             validate_secrets
             log "Starting deployment for commit ${current_sha}..."
 
@@ -252,6 +266,9 @@ jobs:
 
             log "Authenticating to GHCR..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            # Don't leave the token in ~/.docker/config.json. Log out on any exit,
+            # not right after the pull, because rollback_version pulls images too.
+            trap 'docker logout ghcr.io > /dev/null 2>&1 || true' EXIT
 
             if [ -f "${latest_sha_file}" ]; then
               current_deployed_sha=$(cat "${latest_sha_file}")
@@ -278,6 +295,9 @@ jobs:
             GMAIL_APP_PASSWORD=${{ secrets.GMAIL_APP_PASSWORD }}
             RECIPIENT_EMAIL=${{ secrets.RECIPIENT_EMAIL }}
             MODE=production
+            # Interpolated into docker-compose.yml by Compose
+            BACKEND_IMAGE=${{ env.BACKEND_IMAGE }}
+            FRONTEND_IMAGE=${{ env.FRONTEND_IMAGE }}
             EOF
 
             log "Pulling images for commit ${current_sha}..."
@@ -323,4 +343,5 @@ jobs:
             log "Updated .latest_sha file with current deployment: ${current_sha}"
 
             cleanup_old_images
+            cleanup_old_releases
             log "✓ Deployment successful for commit ${current_sha}"

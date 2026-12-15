@@ -1,6 +1,24 @@
+# Production stack. The deploy workflow copies this file to the VPS as-is.
+#
+# BACKEND_IMAGE and FRONTEND_IMAGE are filled in from the .env file the
+# workflow writes next to it. The defaults below are the production values.
+# Check the result locally with `docker compose config`.
+#
+# Telemetry goes to the OpenTelemetry Collector from vps-config/otel-collector:
+#   - backend: /metrics/ is scraped by the collector (the `observability` network)
+#   - backend, frontend: stdout/stderr via Docker's fluentd log driver
+x-fluentd-logging: &fluentd-logging
+  driver: fluentd
+  options:
+    fluentd-address: 127.0.0.1:8006
+    # Don't block container start (or the app) if the collector is down.
+    fluentd-async: "true"
+    # Becomes service.name in Grafana (e.g. state-restorer-backend).
+    tag: "{{.Name}}"
+
 services:
   backend:
-    image: ghcr.io/jordan-vastag/state-restorer-backend:latest
+    image: ${BACKEND_IMAGE:-ghcr.io/jordan-vastag/state-restorer-backend}:latest
     container_name: state-restorer-backend
     restart: unless-stopped
     tty: true
@@ -12,17 +30,17 @@ services:
     networks:
       - default
       - observability
+    logging: *fluentd-logging
 
   frontend:
-    image: ghcr.io/jordan-vastag/state-restorer-frontend:latest
+    image: ${FRONTEND_IMAGE:-ghcr.io/jordan-vastag/state-restorer-frontend}:latest
     container_name: state-restorer-frontend
     restart: unless-stopped
     stdin_open: true
     ports:
       - 127.0.0.1:5173:5173
+    logging: *fluentd-logging
 
 networks:
-  # Created by vps-config/setup.sh; lets the OTel collector scrape /metrics/.
   observability:
-    name: observability
     external: true
