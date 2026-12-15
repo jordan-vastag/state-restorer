@@ -69,8 +69,28 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       packages: read
     steps:
+      - name: Checkout compose file
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.branch || github.ref }}
+          sparse-checkout: docker-compose.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Copy compose file to server
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.CICD_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          timeout: 30s
+          source: docker-compose.yml
+          # One folder per release so rollback can restore the previous compose file.
+          target: ${{ secrets.DEPLOYMENT_DIRECTORY }}/${{ github.event.repository.name }}/releases/${{ github.sha }}
+          overwrite: true
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v0.1.7
         with:
@@ -196,7 +216,15 @@ jobs:
               docker tag "${frontend_image}:sha-${previous_sha}" "${frontend_image}:latest"
 
               cd "${app_directory}"
+              # Stop with the failed release's file: it knows about any services it added.
               docker compose down
+              previous_compose="releases/${previous_sha}/docker-compose.yml"
+              if [ -f "${previous_compose}" ]; then
+                cp "${previous_compose}" docker-compose.yml
+                log "Restored docker-compose.yml from ${previous_sha}"
+              else
+                log "⚠ No compose file saved for ${previous_sha}; rolling back images only"
+              fi
               docker compose up -d
 
               log "Performing health checks on rolled back version..."
@@ -233,40 +261,16 @@ jobs:
               log "No previous deployment found (.latest_sha file missing)"
             fi
 
-            log "Writing docker-compose.yml..."
-            cat > docker-compose.yml << 'COMPOSE'
-            services:
-              backend:
-                image: ${{ env.BACKEND_IMAGE }}:latest
-                container_name: state-restorer-backend
-                restart: unless-stopped
-                tty: true
-                env_file: .env
-                environment:
-                  PYTHONPATH: .
-                ports:
-                  - 127.0.0.1:8000:8000
-                networks:
-                  - default
-                  - observability
+            # Copied from the repo by the "Copy compose file to server" step.
+            release_compose="releases/${current_sha}/docker-compose.yml"
+            if [ ! -f "${release_compose}" ]; then
+              log "✗ ${release_compose} is missing from ${app_directory}"
+              exit 1
+            fi
 
-              frontend:
-                image: ${{ env.FRONTEND_IMAGE }}:latest
-                container_name: state-restorer-frontend
-                restart: unless-stopped
-                stdin_open: true
-                ports:
-                  - 127.0.0.1:5173:5173
-
-            networks:
-              observability:
-                name: observability
-                external: true
-            COMPOSE
-
-            # The OTel collector scrapes the backend over this network. Create it
-            # here so the deploy works whichever side starts first.
-            docker network inspect observability >/dev/null 2>&1 || docker network create observability >/dev/null
+            # Shared with the OpenTelemetry Collector (vps-config/otel-collector).
+            # Create it if the collector hasn't been set up yet so the deploy still works.
+            docker network inspect observability > /dev/null 2>&1 || docker network create observability
 
             log "Writing .env file from secrets..."
             cat > .env << 'EOF'
@@ -284,7 +288,11 @@ jobs:
             log "✓ Images pulled successfully"
 
             log "Deploying new version..."
-            docker compose down
+            # Stop the running version with its own compose file, then switch to the new one.
+            if [ -f docker-compose.yml ]; then
+              docker compose down
+            fi
+            cp "${release_compose}" docker-compose.yml
             docker compose up -d
 
             log "Performing container health check..."
