@@ -32,7 +32,7 @@ opentelemetry-util-http==0.67b1
 packaging==26.4
 pluggy==1.7.0
 protobuf==7.37.0
-pydantic==2.11.2
+pydantic==2.14.4
 pydantic_core==2.33.1
 Pygments==2.21.0
 pytest==8.3.5
