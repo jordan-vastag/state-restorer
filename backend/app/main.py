@@ -158,7 +158,7 @@ async def get_theme():
 @app.get("/api/board/themes")
 async def get_themes():
     logger.info(f"Retrieved available themes: {list(config.CELL_COLOR_THEMES.keys())}")
-    return {"themes": config.CELL_COLOR_THEMES.keys()}
+    return {"themes": list(config.CELL_COLOR_THEMES.keys())}
 
 
 @app.post("/api/user-message")
