@@ -19,3 +19,5 @@ class UserMessage(BaseModel):
     name: str
     email: str
     message: str
+    # Honeypot: hidden from humans, so any value means a bot.
+    website: str = ""
