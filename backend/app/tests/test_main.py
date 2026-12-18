@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.main import app, AppState
 from app.core.board_state import generate_random_board
@@ -52,3 +53,29 @@ def test_initial_state():
         },
     )
     assert response.status_code == 200
+
+
+def test_user_message_honeypot_filled_skips_email():
+    with patch("app.main.smtplib.SMTP") as smtp:
+        res = client.post("/api/user-message", json={
+            "name": "bot", "email": "bot@example.com",
+            "message": "spam", "website": "http://spam.example"})
+    assert res.status_code == 200
+    smtp.assert_not_called()
+
+
+def test_user_message_honeypot_empty_still_validates():
+    res = client.post("/api/user-message", json={
+        "name": "Jane", "email": "not-an-email",
+        "message": "hi", "website": ""})
+    assert res.status_code == 400
+
+
+def test_user_message_honeypot_empty_sends_email():
+    with patch("app.main.smtplib.SMTP") as smtp, \
+            patch("app.main.config.GMAIL_EMAIL", "a@b.com"), \
+            patch("app.main.config.GMAIL_APP_PASSWORD", "pw"):
+        res = client.post("/api/user-message", json={
+            "name": "Jane", "email": "jane@example.com", "message": "hi"})
+    assert res.status_code == 200
+    smtp.assert_called_once()

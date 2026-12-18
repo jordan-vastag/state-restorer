@@ -165,7 +165,12 @@ async def get_themes():
 async def send_user_message(
     user_message: UserMessage, response: Response
 ):
-    # TODO: write tests for this endpoint
+    # Honeypot: pretend success so bots don't learn they were caught.
+    if user_message.website.strip():
+        logger.info(
+            f"User message dropped: honeypot triggered ({user_message.name})")
+        return {"msg": "Message received successfully"}
+
     logger.info(f"Received user message from: {user_message.email} ({user_message.name})")
     if not user_message.message or not user_message.name or not user_message.email:
         logger.info("User message rejected: required argument is empty")

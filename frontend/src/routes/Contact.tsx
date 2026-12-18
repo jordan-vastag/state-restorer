@@ -23,6 +23,7 @@ function Contact() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [website, setWebsite] = useState(""); // honeypot
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -78,6 +79,7 @@ function Contact() {
         name,
         email,
         message: feedback,
+        website,
       }),
     });
 
@@ -140,6 +142,29 @@ function Contact() {
         </Box>
         <Box flex="1" minW={["100%", "100%", "400px"]}>
           <form onSubmit={handleSubmit}>
+            {/* Honeypot: hidden from humans; bots that fill it are dropped server-side */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "-10000px",
+                top: "auto",
+                width: 1,
+                height: 1,
+                overflow: "hidden",
+              }}
+            >
+              <label htmlFor="website">Website</label>
+              <input
+                id="website"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+            </div>
             <Field.Root mb={4}>
               <Field.Label htmlFor="name">Name</Field.Label>
               <Input
